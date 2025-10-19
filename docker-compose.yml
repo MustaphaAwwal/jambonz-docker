@@ -69,6 +69,9 @@ services:
       - "5060:5060/udp"
       - "5060:5060/tcp"
       - "9022:9022"
+    volumes:
+      - ./config/drachtio.conf.xml:/etc/drachtio.conf.xml:ro
+
     networks:
       - jambonz
     restart: unless-stopped
@@ -285,6 +288,81 @@ services:
       NODE_OPTIONS: "--openssl-legacy-provider"
     ports:
       - "3001:3001"
+    networks:
+      - jambonz
+    restart: unless-stopped
+  sbc-sip-sidecar:
+    image: jambonz/sbc-sip-sidecar:latest
+    container_name: jambonz-sbc-sip-sidecar
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      drachtio:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      K8S: "0"
+      JAMBONES_LOGLEVEL: info
+      JAMBONES_REGBOT_CONTACT_USE_IP: "1"
+      JAMBONES_REDIS_HOST: redis
+      JAMBONES_REDIS_PORT: 6379
+      JAMBONES_MYSQL_DATABASE: jambonz
+      JAMBONES_MYSQL_HOST: mysql
+      JAMBONES_MYSQL_USER: jambonz
+      JAMBONES_MYSQL_PASSWORD: jambonz
+      JAMBONES_TIME_SERIES_HOST: influxdb
+      ENABLE_METRICS: "0"
+      DRACHTIO_HOST: drachtio
+      DRACHTIO_PORT: 9022
+      DRACHTIO_SECRET: cymru
+      JWT_SECRET: change-me
+      JAMBONZ_RECORD_WS_USERNAME: jambonz
+      JAMBONZ_RECORD_WS_PASSWORD: change-me
+    networks:
+      - jambonz
+    restart: unless-stopped
+  sbc-rtp-sidecar:
+    image: jambonz/rtpengine-sidecar:latest
+    container_name: jambonz-sbc-rtp-sidecar
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rtpengine:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      K8S: "0"
+      JAMBONES_LOGLEVEL: debug
+      JAMBONES_REDIS_HOST: redis
+      JAMBONES_REDIS_PORT: 6379
+      RTPENGINE_DTMF_LOG_PORT: 22223
+      RTPENGINE_URL: ws://rtpengine:22222
+      ENABLE_METRICS: "0"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  rtpengine:
+    image: drachtio/rtpengine:latest
+    container_name: jambonz-rtpengine
+    command:
+      [
+        "rtpengine",
+        "--listen-udp=22222",
+        "--listen-http=22222",
+        "--log-level=5"
+      ]
+    environment:
+      CLOUD: gcp
+      DRACHTIO_SECRET: cymru
+    ports:
+      - "22222:22222/udp"
+      - "22222:22222/tcp"
+      - "40000-40100:40000-40100/udp"
     networks:
       - jambonz
     restart: unless-stopped
