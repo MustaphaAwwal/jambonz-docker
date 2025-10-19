@@ -282,7 +282,7 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      API_BASE_URL: http://34.172.246.71:3002/v1
+      API_BASE_URL: http://34.56.116.220:3002/v1
       DISABLE_CALL_RECORDING: "false"
       GF_SERVER_ROOT_URL: /grafana
       NODE_OPTIONS: "--openssl-legacy-provider"
@@ -305,6 +305,7 @@ services:
       NODE_ENV: production
       K8S: "0"
       JAMBONES_LOGLEVEL: info
+      JAMBONES_NETWORK_CIDR: 10.128.0.4/32
       JAMBONES_REGBOT_CONTACT_USE_IP: "1"
       JAMBONES_REDIS_HOST: redis
       JAMBONES_REDIS_PORT: 6379
@@ -347,7 +348,7 @@ services:
     restart: unless-stopped
 
   rtpengine:
-    image: drachtio/rtpengine:latest
+    image: jambonz/rtpengine:latest
     container_name: jambonz-rtpengine
     command:
       [
