@@ -1,0 +1,299 @@
+version: '3.8'
+
+services:
+  influxdb:
+    image: influxdb:1.8
+    container_name: jambonz-influxdb
+    ports:
+      - "8086:8086"
+    networks:
+      - jambonz
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql:
+    image: mysql:8.0
+    container_name: jambonz-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: jambonz
+      MYSQL_DATABASE: jambonz
+      MYSQL_USER: jambonz
+      MYSQL_PASSWORD: jambonz
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jambonz
+
+  redis:
+    image: redis:7-alpine
+    container_name: jambonz-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jambonz
+
+  drachtio:
+    image: drachtio/drachtio-server:latest
+    container_name: jambonz-drachtio
+    command:
+      [
+        "drachtio",
+        "--contact", "sip:*:5060;transport=udp",
+        "--mtu", "4096",
+        "--loglevel", "info",
+        "sofia-loglevel", "3"
+      ]
+    environment:
+      CLOUD: gcp
+      SOFIA_SEARCH_DOMAINS: "1"
+      SOFIA_SRES_NO_CACHE: "1"
+      DRACHTIO_SECRET: cymru
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "9022:9022"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  freeswitch:
+    image: drachtio/drachtio-freeswitch-mrf:latest
+    container_name: jambonz-freeswitch
+    environment:
+      MOD_AUDIO_FORK_SUBPROTOCOL_NAME: audio.jambonz.org
+      MOD_AUDIO_FORK_SERVICE_THREADS: "1"
+      MOD_AUDIO_FORK_BUFFER_SECS: "3"
+    command: ["freeswitch", "--codec-answer-generous"]
+    ports:
+      - "8081:8081"
+      # - "16384-16394:16384-16394/udp"
+    volumes:
+      - freeswitch-tmp:/tmp
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  feature-server:
+    image: jambonz/feature-server:latest
+    container_name: jambonz-feature-server
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      drachtio:
+        condition: service_started
+      freeswitch:
+        condition: service_started
+    environment:
+      AWS_REGION: us-east-1
+      NODE_ENV: production
+      HTTP_PORT: 3000
+      JAMBONES_LOGLEVEL: info
+      JAMBONES_TTS_TRIM_SILENCE: "1"
+      VMD_HINTS_FILE: /etc/voicemail-phraselist.json
+      JAMBONES_INJECT_CONTENT: "1"
+      K8S: "0"
+      K8S_SBC_SIP_SERVICE_NAME: sbc-sip
+      JAMBONES_API_BASE_URL: http://api-server:3002/v1
+      JAMBONES_TIME_SERIES_HOST: influxdb
+      DRACHTIO_HOST: drachtio
+      DRACHTIO_PORT: 9022
+      JAMBONES_FREESWITCH: freeswitch:8021:JambonzR0ck$
+      ENABLE_METRICS: "0"
+      JAMBONZ_CLEANUP_INTERVAL_MINS: "60"
+      JAMBONES_OTEL_ENABLED: "1"
+      OTEL_EXPORTER_JAEGER_AGENT_HOST: jaeger
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: "1.0"
+      JAMBONES_MYSQL_HOST: mysql
+      JAMBONES_MYSQL_USER: jambonz
+      JAMBONES_MYSQL_PASSWORD: jambonz
+      JAMBONES_MYSQL_DATABASE: jambonz
+      JAMBONES_REDIS_HOST: redis
+      JAMBONES_REDIS_PORT: 6379
+      JWT_SECRET: change-me
+      DRACHTIO_SECRET: cymru
+      JAMBONZ_RECORD_WS_BASE_URL: ws://api-server:3002/api/v1
+      JAMBONZ_RECORD_WS_USERNAME: jambonz
+      JAMBONZ_RECORD_WS_PASSWORD: change-me
+    ports:
+      - "3000:3000"
+    volumes:
+      - freeswitch-tmp:/tmp
+      - ./config/voicemail-phraselist.json:/etc/voicemail-phraselist.json:ro
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  sbc-inbound:
+    image: jambonz/sbc-inbound:latest
+    container_name: jambonz-sbc-inbound
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      feature-server:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      K8S: "0"
+      JAMBONES_TRACK_SP_CALLS: "0"
+      JAMBONES_TRACK_ACCOUNT_CALLS: "0"
+      JAMBONES_TRACK_APP_CALLS: "0"
+      JAMBONES_LOGLEVEL: info
+      DTMF_LISTEN_PORT: "22224"
+      K8S_FEATURE_SERVER_SERVICE_NAME: feature-server
+      JAMBONES_TIME_SERIES_HOST: influxdb
+      JAMBONES_REDIS_HOST: redis
+      JAMBONES_REDIS_PORT: 6379
+      ENABLE_METRICS: "0"
+      JAMBONES_MYSQL_DATABASE: jambonz
+      JAMBONES_MYSQL_HOST: mysql
+      JAMBONES_MYSQL_USER: jambonz
+      JAMBONES_MYSQL_PASSWORD: jambonz
+      DRACHTIO_SECRET: changeme
+      JWT_SECRET: changeme
+      DRACHTIO_PORT: "4000"
+    ports:
+      - "22224/udp"
+      - "3000"
+      - "4000"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  sbc-outbound:
+    image: jambonz/sbc-outbound:latest
+    container_name: jambonz-sbc-outbound
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      feature-server:
+        condition: service_started
+      drachtio:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      K8S: "0"
+      JAMBONES_LOGLEVEL: info
+      JAMBONES_TRACK_SP_CALLS: "0"
+      JAMBONES_TRACK_ACCOUNT_CALLS: "0"
+      JAMBONES_TRACK_APP_CALLS: "0"
+      JAMBONES_TIME_SERIES_HOST: influxdb
+      DRACHTIO_PORT: "9022"
+      DRACHTIO_SECRET: changeme
+      DTMF_LISTEN_PORT: "22225"
+      ENABLE_METRICS: "0"
+      JAMBONES_MYSQL_DATABASE: jambonz
+      JAMBONES_MYSQL_HOST: mysql
+      JAMBONES_MYSQL_USER: jambonz
+      JAMBONES_MYSQL_PASSWORD: jambonz
+      JAMBONES_REDIS_HOST: redis
+      JAMBONES_REDIS_PORT: 6379
+    ports:
+      - "22225/udp"
+      - "3000"
+      - "4000"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  sbc-call-router:
+    image: jambonz/sbc-call-router:latest
+    container_name: jambonz-sbc-call-router
+    depends_on:
+      sbc-inbound:
+        condition: service_started
+      sbc-outbound:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      K8S: "0"
+      JAMBONES_LOGLEVEL: info
+      JAMBONES_INBOUND_ROUTE: sbc-inbound:4000
+      JAMBONES_OUTBOUND_ROUTE: sbc-outbound:4000
+      HTTP_PORT: 4000
+    ports:
+      - "4000:4000"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  api-server:
+    image: jambonz/api-server:latest
+    container_name: jambonz-api-server
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HTTP_PORT: 3002
+      K8S: "0"
+      K8S_FEATURE_SERVER_SERVICE_NAME: feature-server
+      JAMBONES_LOGLEVEL: debug
+      JAMBONES_TRUST_PROXY: "2"
+      JAMBONES_MYSQL_HOST: mysql
+      JAMBONES_MYSQL_DATABASE: jambonz
+      JAMBONES_MYSQL_USER: jambonz
+      JAMBONES_MYSQL_PASSWORD: jambonz
+      JAMBONES_TIME_SERIES_HOST: influxdb 
+      JAMBONES_REDIS_HOST: redis
+      JAMBONES_REDIS_PORT: 6379
+      JWT_SECRET: change-me
+      JAMBONZ_RECORD_WS_USERNAME: jambonz
+      JAMBONZ_RECORD_WS_PASSWORD: change-me
+    ports:
+      - "3002:3002"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+  webapp:
+    image: jambonz/webapp:latest
+    container_name: jambonz-webapp
+    depends_on:
+      api-server:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      API_BASE_URL: http://34.172.246.71:3002/v1
+      DISABLE_CALL_RECORDING: "false"
+      GF_SERVER_ROOT_URL: /grafana
+      NODE_OPTIONS: "--openssl-legacy-provider"
+    ports:
+      - "3001:3001"
+    networks:
+      - jambonz
+    restart: unless-stopped
+
+networks:
+  jambonz:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:
+  freeswitch-tmp:
