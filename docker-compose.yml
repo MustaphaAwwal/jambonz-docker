@@ -55,7 +55,8 @@ services:
     command:
       [
         "drachtio",
-        "--contact", "sip:*:5060;transport=udp",
+        "--contact", "sip:0.0.0.0:5060;transport=udp",
+        "--contact", "sip:0.0.0.0:5060;transport=tcp",
         "--mtu", "4096",
         "--loglevel", "info",
         "sofia-loglevel", "3"
@@ -157,14 +158,14 @@ services:
       feature-server:
         condition: service_started
     environment:
-      NODE_ENV: production
       K8S: "0"
+      K8S_FEATURE_SERVER_SERVICE_NAME: "172.18.0.5"
+      NODE_ENV: production
       JAMBONES_TRACK_SP_CALLS: "0"
       JAMBONES_TRACK_ACCOUNT_CALLS: "0"
       JAMBONES_TRACK_APP_CALLS: "0"
       JAMBONES_LOGLEVEL: info
       DTMF_LISTEN_PORT: "22224"
-      K8S_FEATURE_SERVER_SERVICE_NAME: feature-server
       JAMBONES_TIME_SERIES_HOST: influxdb
       JAMBONES_REDIS_HOST: redis
       JAMBONES_REDIS_PORT: 6379
@@ -173,9 +174,11 @@ services:
       JAMBONES_MYSQL_HOST: mysql
       JAMBONES_MYSQL_USER: jambonz
       JAMBONES_MYSQL_PASSWORD: jambonz
-      DRACHTIO_SECRET: changeme
+      DRACHTIO_SECRET: cymru
       JWT_SECRET: changeme
       DRACHTIO_PORT: "4000"
+      JAMBONES_NETWORK_CIDR: "172.18.0.0/16"
+      JAMBONES_RTPENGINES: "10.128.0.4:22222"
     ports:
       - "22224/udp"
       - "3000"
@@ -198,14 +201,13 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      K8S: "0"
       JAMBONES_LOGLEVEL: info
       JAMBONES_TRACK_SP_CALLS: "0"
       JAMBONES_TRACK_ACCOUNT_CALLS: "0"
       JAMBONES_TRACK_APP_CALLS: "0"
       JAMBONES_TIME_SERIES_HOST: influxdb
       DRACHTIO_PORT: "9022"
-      DRACHTIO_SECRET: changeme
+      DRACHTIO_SECRET: cymru
       DTMF_LISTEN_PORT: "22225"
       ENABLE_METRICS: "0"
       JAMBONES_MYSQL_DATABASE: jambonz
@@ -214,6 +216,8 @@ services:
       JAMBONES_MYSQL_PASSWORD: jambonz
       JAMBONES_REDIS_HOST: redis
       JAMBONES_REDIS_PORT: 6379
+      JAMBONES_NETWORK_CIDR: "172.18.0.0/16"
+      JAMBONES_RTPENGINES: "10.128.0.4:22222"
     ports:
       - "22225/udp"
       - "3000"
@@ -232,8 +236,8 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      K8S: "0"
       JAMBONES_LOGLEVEL: info
+      JAMBONES_NETWORK_CIDR: "172.18.0.0/16"
       JAMBONES_INBOUND_ROUTE: sbc-inbound:4000
       JAMBONES_OUTBOUND_ROUTE: sbc-outbound:4000
       HTTP_PORT: 4000
@@ -254,15 +258,13 @@ services:
     environment:
       NODE_ENV: production
       HTTP_PORT: 3002
-      K8S: "0"
-      K8S_FEATURE_SERVER_SERVICE_NAME: feature-server
       JAMBONES_LOGLEVEL: debug
       JAMBONES_TRUST_PROXY: "2"
       JAMBONES_MYSQL_HOST: mysql
       JAMBONES_MYSQL_DATABASE: jambonz
       JAMBONES_MYSQL_USER: jambonz
       JAMBONES_MYSQL_PASSWORD: jambonz
-      JAMBONES_TIME_SERIES_HOST: influxdb 
+      JAMBONES_TIME_SERIES_HOST: influxdb
       JAMBONES_REDIS_HOST: redis
       JAMBONES_REDIS_PORT: 6379
       JWT_SECRET: change-me
@@ -303,9 +305,7 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      K8S: "0"
       JAMBONES_LOGLEVEL: info
-      JAMBONES_NETWORK_CIDR: 10.128.0.4/32
       JAMBONES_REGBOT_CONTACT_USE_IP: "1"
       JAMBONES_REDIS_HOST: redis
       JAMBONES_REDIS_PORT: 6379
@@ -319,6 +319,7 @@ services:
       DRACHTIO_PORT: 9022
       DRACHTIO_SECRET: cymru
       JWT_SECRET: change-me
+      JAMBONES_NETWORK_CIDR: "172.18.0.7/32"
       JAMBONZ_RECORD_WS_USERNAME: jambonz
       JAMBONZ_RECORD_WS_PASSWORD: change-me
     networks:
@@ -336,12 +337,14 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      K8S: "0"
       JAMBONES_LOGLEVEL: debug
       JAMBONES_REDIS_HOST: redis
+      DRACHTIO_HOST: drachtio
+      DRACHTIO_PORT: 9022
+      DRACHTIO_SECRET: cymru
       JAMBONES_REDIS_PORT: 6379
       RTPENGINE_DTMF_LOG_PORT: 22223
-      RTPENGINE_URL: ws://rtpengine:22222
+      RTPENGINE_URL: "ws://10.128.0.4:22222"
       ENABLE_METRICS: "0"
     networks:
       - jambonz
@@ -350,6 +353,7 @@ services:
   rtpengine:
     image: jambonz/rtpengine:latest
     container_name: jambonz-rtpengine
+    network_mode: "host"
     command:
       [
         "rtpengine",
@@ -364,8 +368,9 @@ services:
       - "22222:22222/udp"
       - "22222:22222/tcp"
       - "40000-40100:40000-40100/udp"
-    networks:
-      - jambonz
+      - "40000-40100:40000-40100/tcp"
+#    networks:
+ #     - jambonz
     restart: unless-stopped
 
 networks:
