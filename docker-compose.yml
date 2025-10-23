@@ -49,14 +49,15 @@ services:
     networks:
       - jambonz
 
-  drachtio:
+  drachtio_sip:
     image: drachtio/drachtio-server:latest
-    container_name: jambonz-drachtio
+    container_name: jambonz-drachtio-sip
     command:
       [
         "drachtio",
         "--contact", "sip:0.0.0.0:5060;transport=udp",
         "--contact", "sip:0.0.0.0:5060;transport=tcp",
+        "--external-ip", "34.56.116.220",
         "--mtu", "4096",
         "--loglevel", "info",
         "sofia-loglevel", "3"
@@ -70,9 +71,30 @@ services:
       - "5060:5060/udp"
       - "5060:5060/tcp"
       - "9022:9022"
+    networks:
+      - jambonz
+    restart: unless-stopped
     volumes:
       - ./config/drachtio.conf.xml:/etc/drachtio.conf.xml:ro
 
+  drachtio_feature_server:
+    image: drachtio/drachtio-server:latest
+    container_name: jambonz-drachtio-fs
+    command:
+      [
+        "drachtio",
+        "--contact", "sip:*:5060;transport=udp",
+        "--mtu", "4096",
+        "--loglevel", "info",
+        "sofia-loglevel", "3"
+      ]
+    environment:
+      CLOUD: gcp
+      SOFIA_SEARCH_DOMAINS: "1"
+      SOFIA_SRES_NO_CACHE: "1"
+      DRACHTIO_SECRET: cymru
+    ports:
+      - "9022"
     networks:
       - jambonz
     restart: unless-stopped
@@ -102,7 +124,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      drachtio:
+      drachtio_feature_server:
         condition: service_started
       freeswitch:
         condition: service_started
@@ -114,11 +136,10 @@ services:
       JAMBONES_TTS_TRIM_SILENCE: "1"
       VMD_HINTS_FILE: /etc/voicemail-phraselist.json
       JAMBONES_INJECT_CONTENT: "1"
-      K8S: "0"
-      K8S_SBC_SIP_SERVICE_NAME: sbc-sip
       JAMBONES_API_BASE_URL: http://api-server:3002/v1
       JAMBONES_TIME_SERIES_HOST: influxdb
-      DRACHTIO_HOST: drachtio
+      JAMBONES_NETWORK_CIDR: "172.18.0.0/16"
+      DRACHTIO_HOST: drachtio_feature_server
       DRACHTIO_PORT: 9022
       JAMBONES_FREESWITCH: freeswitch:8021:JambonzR0ck$
       ENABLE_METRICS: "0"
@@ -159,7 +180,7 @@ services:
         condition: service_started
     environment:
       K8S: "0"
-      K8S_FEATURE_SERVER_SERVICE_NAME: "172.18.0.5"
+      K8S_FEATURE_SERVER_SERVICE_NAME: 172.18.0.3
       NODE_ENV: production
       JAMBONES_TRACK_SP_CALLS: "0"
       JAMBONES_TRACK_ACCOUNT_CALLS: "0"
@@ -197,8 +218,6 @@ services:
         condition: service_healthy
       feature-server:
         condition: service_started
-      drachtio:
-        condition: service_started
     environment:
       NODE_ENV: production
       JAMBONES_LOGLEVEL: info
@@ -206,7 +225,7 @@ services:
       JAMBONES_TRACK_ACCOUNT_CALLS: "0"
       JAMBONES_TRACK_APP_CALLS: "0"
       JAMBONES_TIME_SERIES_HOST: influxdb
-      DRACHTIO_PORT: "9022"
+      DRACHTIO_PORT: "4000"
       DRACHTIO_SECRET: cymru
       DTMF_LISTEN_PORT: "22225"
       ENABLE_METRICS: "0"
@@ -301,7 +320,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      drachtio:
+      drachtio_sip:
         condition: service_started
     environment:
       NODE_ENV: production
@@ -315,7 +334,7 @@ services:
       JAMBONES_MYSQL_PASSWORD: jambonz
       JAMBONES_TIME_SERIES_HOST: influxdb
       ENABLE_METRICS: "0"
-      DRACHTIO_HOST: drachtio
+      DRACHTIO_HOST: drachtio_sip
       DRACHTIO_PORT: 9022
       DRACHTIO_SECRET: cymru
       JWT_SECRET: change-me
@@ -339,7 +358,7 @@ services:
       NODE_ENV: production
       JAMBONES_LOGLEVEL: debug
       JAMBONES_REDIS_HOST: redis
-      DRACHTIO_HOST: drachtio
+      DRACHTIO_HOST: drachtio_sip
       DRACHTIO_PORT: 9022
       DRACHTIO_SECRET: cymru
       JAMBONES_REDIS_PORT: 6379
