@@ -1,0 +1,214 @@
+version: '3.8'
+
+services:
+  # InfluxDB - Time series database for metrics
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: jambonz-influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    networks:
+      - jambonz
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Telegraf - Metrics collection agent
+  telegraf:
+    image: telegraf:1.28-alpine
+    container_name: jambonz-telegraf
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      - INFLUXDB_URL=http://influxdb:8086
+      # - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN:-jambonz-super-secret-token}
+      # - INFLUXDB_ORG=${INFLUXDB_ORG:-jambonz}
+      # - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:-jambonz}
+      - HOSTNAME=telegraf
+    volumes:
+      - ./config/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    networks:
+      - jambonz
+    user: telegraf:${DOCKER_GID:-999}
+
+  # Grafana - Visualization and dashboards
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: jambonz-grafana
+    restart: unless-stopped
+    depends_on:
+      - influxdb
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-jambonzrocks}
+  
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana-provisioning/datasource.yaml:/etc/grafana/provisioning/datasources/datasource.yaml:ro
+      - ./grafana-provisioning/default-dashboard.yaml:/etc/grafana/provisioning/dashboards/default.yaml:ro
+      - ./grafana-provisioning/jambonz-dashboard.json:/var/lib/grafana/dashboards/jambonz-dashboard.json:ro
+      - ./grafana-provisioning/jambonz-heplify.json:/var/lib/grafana/dashboards/jambonz-heplify.json:ro
+    networks:
+      - jambonz
+    user: "472:472"
+
+  # Homer - SIP capture and troubleshooting
+  homer-webapp:
+    image: sipcapture/webapp:latest
+    container_name: jambonz-homer-webapp
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${HOMER_DB_USER:root}
+      - DB_PASS=${HOMER_DB_PASSWORD:-homerSeven}
+    ports:
+      - "9080:80"
+    networks:
+      - jambonz
+    volumes:
+      - ./config/webapp/webapp_config.json:/usr/local/homer/etc/webapp_config.json:ro
+      - ./config/webapp/bootstrapped :/homer-semaphore/.boostrapped
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=root
+      - POSTGRES_PASSWORD=homerSeven
+      - POSTGRES_DB=${HOMER_DB_NAME:-homer_data}
+    volumes:
+      - homer-db-data:/var/lib/postgresql/data
+      - ./homer/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - jambonz
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${HOMER_DB_USER:-homer_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # HEP Capture Server (for receiving SIP packets)
+  heplify-server:
+    image: sipcapture/heplify-server:latest
+    container_name: jambonz-heplify-server
+    restart: unless-stopped
+    command: ["./heplify-server", "-config", "/etc/heplify-server/heplify-server.toml"]
+    volumes:
+      - ./config/heplify-server.toml:/etc/heplify-server/heplify
+    depends_on:
+      homer-db:
+        condition: service_healthy
+    ports:
+      - "9060:9060/udp"
+      - "9060:9060/tcp"
+    networks:
+      - jambonz
+
+  # # Prometheus - Alternative metrics database (optional but recommended)
+  # prometheus:
+  #   image: prom/prometheus:v2.48.0
+  #   container_name: jambonz-prometheus
+  #   restart: unless-stopped
+  #   command:
+  #     - '--config.file=/etc/prometheus/prometheus.yml'
+  #     - '--storage.tsdb.path=/prometheus'
+  #     - '--storage.tsdb.retention.time=30d'
+  #     - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+  #     - '--web.console.templates=/usr/share/prometheus/consoles'
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #     - ./prometheus/alerts:/etc/prometheus/alerts:ro
+  #     - prometheus-data:/prometheus
+  #   networks:
+  #     - jambonz
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+
+  # # Node Exporter - System metrics
+  # node-exporter:
+  #   image: prom/node-exporter:v1.7.0
+  #   container_name: jambonz-node-exporter
+  #   restart: unless-stopped
+  #   command:
+  #     - '--path.procfs=/host/proc'
+  #     - '--path.sysfs=/host/sys'
+  #     - '--path.rootfs=/rootfs'
+  #     - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+  #   ports:
+  #     - "9100:9100"
+  #   volumes:
+  #     - /proc:/host/proc:ro
+  #     - /sys:/host/sys:ro
+  #     - /:/rootfs:ro
+  #   networks:
+  #     - jambonz
+
+
+
+  # Jaeger - Distributed tracing
+  jaeger:
+    image: jaegertracing/all-in-one:1.58
+    container_name: jambonz-jaeger
+    restart: unless-stopped
+    environment:
+      - COLLECTOR_ZIPKIN_HOST_PORT=:9411
+      - COLLECTOR_OTLP_ENABLED=true
+      - METRICS_STORAGE_TYPE=prometheus
+      - QUERY_BASE_PATH=/jaeger
+    ports:
+      - "5775:5775/udp"     # accept zipkin.thrift over compact thrift protocol (deprecated)
+      - "6831:6831/udp"     # accept jaeger.thrift over compact thrift protocol
+      - "6832:6832/udp"     # accept jaeger.thrift over binary thrift protocol
+      - "5778:5778"         # serve configs
+      - "16686:16686"       # serve frontend
+      - "14250:14250"       # accept model.proto
+      - "14268:14268"       # accept jaeger.thrift directly from clients
+      - "14269:14269"       # admin port: health check at / and metrics at /metrics
+      - "4317:4317"         # OTLP gRPC receiver
+      - "4318:4318"         # OTLP HTTP receiver
+      - "9411:9411"         # Zipkin compatible endpoint
+    networks:
+      - jambonz
+    volumes:
+      - jaeger-data:/tmp
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:14269/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  jambonz:
+    name: jambonz
+    external: true
+
+volumes:
+  influxdb-data:
+    driver: local
+  influxdb-config:
+    driver: local
+  grafana-data:
+    driver: local
+  homer-db-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  alertmanager-data:
+    driver: local

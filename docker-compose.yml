@@ -1,18 +1,18 @@
 version: '3.8'
 
 services:
-  influxdb:
-    image: influxdb:1.8
-    container_name: jambonz-influxdb
-    ports:
-      - "8086:8086"
-    networks:
-      - jambonz
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8086/ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+  # influxdb:
+  #   image: influxdb:1.8
+  #   container_name: jambonz-influxdb
+  #   ports:
+  #     - "8086:8086"
+  #   networks:
+  #     - jambonz
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8086/ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
 
   mysql:
     image: mysql:8.0
@@ -142,7 +142,6 @@ services:
       DRACHTIO_HOST: drachtio_feature_server
       DRACHTIO_PORT: 9022
       JAMBONES_FREESWITCH: freeswitch:8021:JambonzR0ck$
-      ENABLE_METRICS: "0"
       JAMBONZ_CLEANUP_INTERVAL_MINS: "60"
       JAMBONES_OTEL_ENABLED: "1"
       OTEL_EXPORTER_JAEGER_AGENT_HOST: jaeger
@@ -159,6 +158,15 @@ services:
       JAMBONZ_RECORD_WS_BASE_URL: ws://api-server:3002/api/v1
       JAMBONZ_RECORD_WS_USERNAME: jambonz
       JAMBONZ_RECORD_WS_PASSWORD: change-me
+      HOMER_PASSWORD: sipcapture
+      ENABLE_METRICS: "1"
+      STATS_HOST: telegraf
+      STATS_PORT: 8125
+      STATS_PROTOCOL: tcp
+      STATS_TELEGRAF: "1"
+      STATS_SAMPLE_RATE: "1"
+
+
     ports:
       - "3000:3000"
     volumes:
@@ -190,7 +198,6 @@ services:
       JAMBONES_TIME_SERIES_HOST: influxdb
       JAMBONES_REDIS_HOST: redis
       JAMBONES_REDIS_PORT: 6379
-      ENABLE_METRICS: "0"
       JAMBONES_MYSQL_DATABASE: jambonz
       JAMBONES_MYSQL_HOST: mysql
       JAMBONES_MYSQL_USER: jambonz
@@ -200,6 +207,12 @@ services:
       DRACHTIO_PORT: "4000"
       JAMBONES_NETWORK_CIDR: "172.18.0.0/16"
       JAMBONES_RTPENGINES: "10.128.0.4:22222"
+      ENABLE_METRICS: "1"
+      STATS_HOST: telegraf
+      STATS_PORT: 8125
+      STATS_PROTOCOL: tcp
+      STATS_TELEGRAF: "1"
+      STATS_SAMPLE_RATE: "1"
     ports:
       - "22224/udp"
       - "3000"
@@ -228,7 +241,6 @@ services:
       DRACHTIO_PORT: "4000"
       DRACHTIO_SECRET: cymru
       DTMF_LISTEN_PORT: "22225"
-      ENABLE_METRICS: "0"
       JAMBONES_MYSQL_DATABASE: jambonz
       JAMBONES_MYSQL_HOST: mysql
       JAMBONES_MYSQL_USER: jambonz
@@ -237,6 +249,12 @@ services:
       JAMBONES_REDIS_PORT: 6379
       JAMBONES_NETWORK_CIDR: "172.18.0.0/16"
       JAMBONES_RTPENGINES: "10.128.0.4:22222"
+      ENABLE_METRICS: "1"
+      STATS_HOST: telegraf
+      STATS_PORT: 8125
+      STATS_PROTOCOL: tcp
+      STATS_TELEGRAF: "1"
+      STATS_SAMPLE_RATE: "1"
     ports:
       - "22225/udp"
       - "3000"
@@ -289,6 +307,16 @@ services:
       JWT_SECRET: change-me
       JAMBONZ_RECORD_WS_USERNAME: jambonz
       JAMBONZ_RECORD_WS_PASSWORD: change-me
+      HOMER_BASE_URL: http://homer-webapp:9080
+      HOMER_USERNAME: admin
+      HOMER_PASSWORD: sipcapture
+      JAEGER_BASE_URL: http://jaeger:16686
+      ENABLE_METRICS: "1"
+      STATS_HOST: telegraf
+      STATS_PORT: 8125
+      STATS_PROTOCOL: tcp
+      STATS_TELEGRAF: "1"
+      STATS_SAMPLE_RATE: "1"
     ports:
       - "3002:3002"
     networks:
@@ -333,7 +361,6 @@ services:
       JAMBONES_MYSQL_USER: jambonz
       JAMBONES_MYSQL_PASSWORD: jambonz
       JAMBONES_TIME_SERIES_HOST: influxdb
-      ENABLE_METRICS: "0"
       DRACHTIO_HOST: drachtio_sip
       DRACHTIO_PORT: 9022
       DRACHTIO_SECRET: cymru
@@ -341,6 +368,12 @@ services:
       JAMBONES_NETWORK_CIDR: "172.18.0.7/32"
       JAMBONZ_RECORD_WS_USERNAME: jambonz
       JAMBONZ_RECORD_WS_PASSWORD: change-me
+      ENABLE_METRICS: "1"
+      STATS_HOST: telegraf
+      STATS_PORT: 8125
+      STATS_PROTOCOL: tcp
+      STATS_TELEGRAF: "1"
+      STATS_SAMPLE_RATE: "1"
     networks:
       - jambonz
     restart: unless-stopped
@@ -364,7 +397,12 @@ services:
       JAMBONES_REDIS_PORT: 6379
       RTPENGINE_DTMF_LOG_PORT: 22223
       RTPENGINE_URL: "ws://10.128.0.4:22222"
-      ENABLE_METRICS: "0"
+      ENABLE_METRICS: "1"
+      STATS_HOST: telegraf
+      STATS_PORT: 8125
+      STATS_PROTOCOL: tcp
+      STATS_TELEGRAF: "1"
+      STATS_SAMPLE_RATE: "1"
     networks:
       - jambonz
     restart: unless-stopped
