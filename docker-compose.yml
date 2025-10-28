@@ -331,7 +331,7 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      API_BASE_URL: http://34.56.116.220:3002/v1
+      API_BASE_URL: http://34.56.3.208:3002/v1
       DISABLE_CALL_RECORDING: "false"
       GF_SERVER_ROOT_URL: /grafana
       NODE_OPTIONS: "--openssl-legacy-provider"

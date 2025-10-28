@@ -3,18 +3,15 @@ version: '3.8'
 services:
   # InfluxDB - Time series database for metrics
   influxdb:
-    image: influxdb:2.7-alpine
+    image: influxdb:1.8
     container_name: jambonz-influxdb
     restart: unless-stopped
     ports:
       - "8086:8086"
-    volumes:
-      - influxdb-data:/var/lib/influxdb2
-      - influxdb-config:/etc/influxdb2
     networks:
       - jambonz
     healthcheck:
-      test: ["CMD", "influx", "ping"]
+      test: ["CMD", "curl", "-f", "http://localhost:8086/ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -51,12 +48,12 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-jambonzrocks}
   
     ports:
-      - "3000:3000"
+      - "3005:3000"
     volumes:
-      - ./grafana-provisioning/datasource.yaml:/etc/grafana/provisioning/datasources/datasource.yaml:ro
-      - ./grafana-provisioning/default-dashboard.yaml:/etc/grafana/provisioning/dashboards/default.yaml:ro
-      - ./grafana-provisioning/jambonz-dashboard.json:/var/lib/grafana/dashboards/jambonz-dashboard.json:ro
-      - ./grafana-provisioning/jambonz-heplify.json:/var/lib/grafana/dashboards/jambonz-heplify.json:ro
+      - ./config/grafana-provisioning/datasource.yaml:/etc/grafana/provisioning/datasources/datasource.yaml
+      - ./config/grafana-provisioning/default-dashboard.yaml:/etc/grafana/provisioning/dashboards/default.yaml
+      - ./config/grafana-provisioning/jambonz-dashboard.json:/var/lib/grafana/dashboards/jambonz-dashboard.json
+      - ./config/grafana-provisioning/jambonz-heplify.json:/var/lib/grafana/dashboards/jambonz-heplify.json
     networks:
       - jambonz
     user: "472:472"
@@ -71,8 +68,9 @@ services:
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_USER=${HOMER_DB_USER:root}
+      - DB_USER=${HOMER_DB_USER:-root}
       - DB_PASS=${HOMER_DB_PASSWORD:-homerSeven}
+      - DB_NAME=${HOMER_DB_NAME:-homer_data}
     ports:
       - "9080:80"
     networks:
@@ -108,7 +106,7 @@ services:
     volumes:
       - ./config/heplify-server.toml:/etc/heplify-server/heplify
     depends_on:
-      homer-db:
+      postgres:
         condition: service_healthy
     ports:
       - "9060:9060/udp"
@@ -186,8 +184,6 @@ services:
       - "9411:9411"         # Zipkin compatible endpoint
     networks:
       - jambonz
-    volumes:
-      - jaeger-data:/tmp
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:14269/"]
       interval: 10s
@@ -196,7 +192,7 @@ services:
 
 networks:
   jambonz:
-    name: jambonz
+    name: jambonz-docker_jambonz
     external: true
 
 volumes:
