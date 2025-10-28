@@ -18,6 +18,7 @@ DBDriver              = "postgres"
 DBAddr                = "postgres:5432"
 DBUser                = "root"
 DBPass                = "homerSeven"
+DB_NAME = "homer_data"
 DBDataTable           = "homer_data"
 DBConfTable           = "homer_config"
 DBBulk                = 200

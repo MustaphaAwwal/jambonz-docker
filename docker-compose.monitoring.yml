@@ -70,7 +70,6 @@ services:
       - DB_PORT=5432
       - DB_USER=${HOMER_DB_USER:-root}
       - DB_PASS=${HOMER_DB_PASSWORD:-homerSeven}
-      - DB_NAME=${HOMER_DB_NAME:-homer_data}
     ports:
       - "9080:80"
     networks:
@@ -85,7 +84,7 @@ services:
     environment:
       - POSTGRES_USER=root
       - POSTGRES_PASSWORD=homerSeven
-      - POSTGRES_DB=${HOMER_DB_NAME:-homer_data}
+      - POSTGRES_DB=${HOMER_DB_NAME:-root}
     volumes:
       - homer-db-data:/var/lib/postgresql/data
       - ./homer/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -103,8 +102,14 @@ services:
     container_name: jambonz-heplify-server
     restart: unless-stopped
     command: ["./heplify-server", "-config", "/etc/heplify-server/heplify-server.toml"]
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${HOMER_DB_USER:-root}
+      - DB_PASS=${HOMER_DB_PASSWORD:-homerSeven}
+      - DB_NAME=${HOMER_DB_NAME:-homer_data}
     volumes:
-      - ./config/heplify-server.toml:/etc/heplify-server/heplify
+      - ./config/heplify-server.toml:/etc/heplify-server/heplify-server.toml
     depends_on:
       postgres:
         condition: service_healthy
