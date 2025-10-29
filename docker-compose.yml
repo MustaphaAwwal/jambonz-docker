@@ -60,7 +60,11 @@ services:
         "--external-ip", "34.56.116.220",
         "--mtu", "4096",
         "--loglevel", "info",
-        "sofia-loglevel", "3"
+        "sofia-loglevel", "3",
+        "--homer",
+        "heplify-server:9060",
+        "--homer-id",
+        "10",
       ]
     environment:
       CLOUD: gcp
@@ -416,6 +420,12 @@ services:
         "rtpengine",
         "--listen-udp=22222",
         "--listen-http=22222",
+        "--homer",
+        "heplify-server:9060",
+        "--homer-protocol",
+        "udp",
+        "--homer-id",
+        "11",
         "--log-level=5"
       ]
     environment:
